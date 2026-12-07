@@ -52,8 +52,8 @@ Wolverine is the bus. Three constraints keep it from leaking:
 
 Rules, enforced by architecture tests:
 
-1. `Domain` references nothing.
-2. `Application` references `Domain` only. It defines ports as interfaces.
+1. `Domain` references `Kitchen` only. `Kitchen` references nothing.
+2. `Application` references `Domain`, `Kitchen` and `Contracts`. It defines ports as interfaces.
 3. `Infrastructure` implements ports. Nothing references it except the host.
 4. Transports contain no logic: map request to command, send, map result to response.
 5. A slice may not call another slice's handler. Shared behaviour moves into the domain or a domain service.
@@ -86,6 +86,25 @@ tests/
   KungFood.Acceptance/        Gherkin + Playwright against the AppHost-started app
   KungFood.Architecture.Tests/
 ```
+
+Allowed project references:
+
+| Project | May reference |
+|---|---|
+| Kitchen | nothing |
+| Domain | Kitchen |
+| Contracts | nothing |
+| Application | Domain, Kitchen, Contracts |
+| Infrastructure | Application, Domain, Kitchen |
+| ServiceDefaults | nothing |
+| Web | Application, Infrastructure, Contracts, ServiceDefaults |
+| AppHost | nothing |
+
+The architecture tests read the csproj files and fail on any other reference. They also fail if `Domain` or `Kitchen` resolve, directly or transitively, any Wolverine, EF Core, Npgsql, ASP.NET Core or Aspire package, and if a project under `src/` has no rule.
+
+The AppHost is a plain `Microsoft.NET.Sdk` project (`Aspire.AppHost.Sdk` is obsolete in Aspire 17) with the packages `Aspire.Hosting.AppHost` and `Aspire.Hosting.Dotnet`. It has no project references. It adds the API by path: `builder.AddDotnetProject("api", "../KungFood.Web/KungFood.Web.csproj")`.
+
+Only `KungFood.Architecture.Tests` exists so far. Each other test project is created by the slice that adds its first test, because an empty test project fails `dotnet test`.
 
 A modular monolith, one deployable. Modules (Recipes, Import, Kitchen, Planning, Pantry, Shopping, Households, Integrations) are folders with enforced boundaries, not services.
 
