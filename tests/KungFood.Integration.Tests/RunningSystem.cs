@@ -17,6 +17,10 @@ public sealed class RunningSystem : IAsyncInitializer, IAsyncDisposable
 
     public TimeSpan StartupTime { get; private set; }
 
+    // Captured before any test runs, because a test may run the migrator again.
+    public CustomResourceSnapshot MigratorAtStartup { get; private set; } = null!;
+
+
     public DistributedApplication App => _app ?? throw new InvalidOperationException("The system has not started.");
 
     public async Task InitializeAsync()
@@ -29,8 +33,14 @@ public sealed class RunningSystem : IAsyncInitializer, IAsyncDisposable
         await _app.StartAsync(cts.Token);
         await _app.ResourceNotifications.WaitForResourceHealthyAsync("api", cts.Token);
         await _app.ResourceNotifications.WaitForResourceAsync("web", KnownResourceStates.Running, cts.Token);
+        MigratorAtStartup = SnapshotOf("migrator");
         StartupTime = clock.Elapsed;
     }
+
+    private CustomResourceSnapshot SnapshotOf(string resource) =>
+        App.ResourceNotifications.TryGetCurrentState(resource, out var state)
+            ? state.Snapshot
+            : throw new InvalidOperationException($"Resource '{resource}' has no state.");
 
     public async ValueTask DisposeAsync()
     {
