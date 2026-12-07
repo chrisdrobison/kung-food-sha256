@@ -7,6 +7,7 @@ Status: draft for review, 2026-12-06. Versions are from [research/04-tech-stack.
 | Concern | Choice | Runner-up | Why |
 |---|---|---|---|
 | Runtime | .NET 11 (GA 2026-11-10, STS), C# 15 | n/a | Ground rule. C# 15 unions suit result and proposal types. |
+| Async | Runtime async, on for every project (`runtime-async=on` in `Directory.Build.props`) | Compiler state machines: set `<UseRuntimeAsync>false</UseRuntimeAsync>` in a project | Cleaner live stack traces and lower overhead. The .NET 11 libraries are built this way. |
 | Database | PostgreSQL 18 | n/a | Ground rule. |
 | ORM | EF Core 11 + Npgsql 11, raw SQL for search | Dapper for read models | EF 11 vector and hybrid search helpers are SQL Server only, so search queries are hand-written SQL. |
 | Search | `tsvector` + `pg_trgm` + `unaccent` + `pgvector` (HNSW), fused with reciprocal rank fusion | ParadeDB `pg_search` | The chosen extensions exist on Neon, Azure and RDS. `pg_search` does not, and would tie us to self-managed Postgres. |
