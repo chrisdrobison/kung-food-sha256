@@ -1,9 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KungFood.Web.Tests;
@@ -150,16 +148,5 @@ public class ProtectingTheApi
         var request = new HttpRequestMessage(HttpMethod.Post, path);
         request.Headers.Add("X-KF-Request", "1");
         return request;
-    }
-
-    private sealed class ExtraEndpoints : IStartupFilter
-    {
-        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
-        {
-            next(app);
-            var routes = (IEndpointRouteBuilder)app.Properties["__EndpointRouteBuilder"]!;
-            routes.MapGet("/api/recipes", () => "recipes");
-            routes.MapGet("/api/open", () => "open").AllowAnonymous();
-        };
     }
 }

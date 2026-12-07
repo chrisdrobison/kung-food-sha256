@@ -320,6 +320,4 @@ public class SigningInWithAPasskey
         await Assert.That(finish.StatusCode).IsEqualTo(HttpStatusCode.OK);
         return (await finish.Content.ReadFromJsonAsync<AccountBody>())!;
     }
-
-    private sealed record AccountBody(Guid Id, string Email, string DisplayName);
 }
