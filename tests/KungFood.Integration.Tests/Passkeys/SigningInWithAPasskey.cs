@@ -125,7 +125,7 @@ public class SigningInWithAPasskey
         var begin = await second.Post("/api/auth/register/begin", new { email = email.ToUpperInvariant(), displayName = "Other Sam" });
 
         await Assert.That(begin.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
-        await Assert.That(await begin.Content.ReadAsStringAsync()).IsEqualTo("{\"error\":\"email_taken\"}");
+        await AssertProblem(begin, "email-taken");
     }
 
     [Test]
@@ -147,9 +147,9 @@ public class SigningInWithAPasskey
     }
 
     [Test]
-    [Arguments("", "Sam", "email_invalid")]
-    [Arguments("not-an-email", "Sam", "email_invalid")]
-    [Arguments("sam@example.com", "  ", "display_name_missing")]
+    [Arguments("", "Sam", "email-invalid")]
+    [Arguments("not-an-email", "Sam", "email-invalid")]
+    [Arguments("sam@example.com", "  ", "display-name-missing")]
     public async Task Registering_with_unusable_details_is_refused_before_any_passkey_is_offered(string email, string displayName, string error)
     {
         using var browser = NewBrowser();
@@ -157,7 +157,7 @@ public class SigningInWithAPasskey
         var begin = await browser.Post("/api/auth/register/begin", new { email, displayName });
 
         await Assert.That(begin.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-        await Assert.That(await begin.Content.ReadAsStringAsync()).IsEqualTo($"{{\"error\":\"{error}\"}}");
+        await AssertProblem(begin, error);
     }
 
     [Test]
@@ -173,6 +173,7 @@ public class SigningInWithAPasskey
         var again = await retry.Post("/api/auth/register/begin", new { email, displayName = "Sam" });
 
         await Assert.That(finish.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+        await AssertProblem(finish, "passkey-rejected");
         await Assert.That(me.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
         await Assert.That(again.StatusCode).IsEqualTo(HttpStatusCode.OK);
     }
@@ -201,6 +202,7 @@ public class SigningInWithAPasskey
         var finish = await browser.Post("/api/auth/sign-in/finish", passkey.SignIn(options, browser.Origin));
 
         await Assert.That(finish.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+        await AssertProblem(finish, "sign-in-failed");
     }
 
     [Test]
@@ -303,6 +305,15 @@ public class SigningInWithAPasskey
         var begin = await browser.Post("/api/auth/sign-in/begin");
         await Assert.That(begin.StatusCode).IsEqualTo(HttpStatusCode.OK);
         return await begin.Content.ReadAsStringAsync();
+    }
+
+    private static async Task AssertProblem(HttpResponseMessage response, string slug)
+    {
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/problem+json");
+        await Assert.That(problem.GetProperty("type").GetString()).IsEqualTo($"urn:kungfood:problem:{slug}");
+        await Assert.That(problem.GetProperty("status").GetInt32()).IsEqualTo((int)response.StatusCode);
     }
 
     private static async Task<AccountBody> Register(Browser browser, SoftwareAuthenticator passkey, string email, string displayName)

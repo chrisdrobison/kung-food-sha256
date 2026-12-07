@@ -1,4 +1,7 @@
+using FluentResults;
 using KungFood.Application.Accounts;
+using KungFood.Domain.Accounts;
+using KungFood.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace KungFood.Specs.Accounts;
@@ -10,13 +13,13 @@ public class RegisteringAnAccount
     {
         await using var system = await StartAsync();
 
-        var started = await system.Send<RegistrationStarted>(new StartRegistration("Sam@Example.com ", " Sam Cook "));
+        var started = await system.Send<Result<Account>>(new StartRegistration("Sam@Example.com ", " Sam Cook "));
 
-        await Assert.That(started.Outcome).IsEqualTo(RegistrationOutcome.Accepted);
-        await Assert.That(started.Account!.Email).IsEqualTo("sam@example.com");
-        await Assert.That(started.Account.DisplayName).IsEqualTo("Sam Cook");
-        await Assert.That(started.Account.Id).IsNotEqualTo(Guid.Empty);
-        await Assert.That(system.Fake<InMemoryAccounts>().All).IsEmpty();
+        await Assert.That(started.IsSuccess).IsTrue();
+        await Assert.That(started.Value.Email).IsEqualTo("sam@example.com");
+        await Assert.That(started.Value.DisplayName).IsEqualTo("Sam Cook");
+        await Assert.That(started.Value.Id).IsNotEqualTo(Guid.Empty);
+        await Assert.That(system.Fake<InMemoryAccountRepository>().All).IsEmpty();
     }
 
     [Test]
@@ -30,10 +33,9 @@ public class RegisteringAnAccount
     {
         await using var system = await StartAsync();
 
-        var started = await system.Send<RegistrationStarted>(new StartRegistration(email, "Sam"));
+        var started = await system.Send<Result<Account>>(new StartRegistration(email, "Sam"));
 
-        await Assert.That(started.Outcome).IsEqualTo(RegistrationOutcome.EmailInvalid);
-        await Assert.That(started.Account).IsNull();
+        await Assert.That(started.HasError<EmailInvalid>()).IsTrue();
     }
 
     [Test]
@@ -41,9 +43,9 @@ public class RegisteringAnAccount
     {
         await using var system = await StartAsync();
 
-        var started = await system.Send<RegistrationStarted>(new StartRegistration("sam@example.com", "   "));
+        var started = await system.Send<Result<Account>>(new StartRegistration("sam@example.com", "   "));
 
-        await Assert.That(started.Outcome).IsEqualTo(RegistrationOutcome.DisplayNameMissing);
+        await Assert.That(started.HasError<DisplayNameMissing>()).IsTrue();
     }
 
     [Test]
@@ -51,20 +53,20 @@ public class RegisteringAnAccount
     {
         await using var system = await StartAsync();
 
-        var started = await system.Send<RegistrationStarted>(new StartRegistration("sam@example.com", new string('a', 101)));
+        var started = await system.Send<Result<Account>>(new StartRegistration("sam@example.com", new string('a', 101)));
 
-        await Assert.That(started.Outcome).IsEqualTo(RegistrationOutcome.DisplayNameTooLong);
+        await Assert.That(started.HasError<DisplayNameTooLong>()).IsTrue();
     }
 
     [Test]
     public async Task Starting_a_registration_with_an_email_already_in_use_is_refused_whatever_its_case()
     {
         await using var system = await StartAsync();
-        await system.Send<RegistrationOutcome>(new CreateAccount(Guid.NewGuid(), "sam@example.com", "Sam"));
+        await system.Send<Result>(new CreateAccount(Guid.NewGuid(), "sam@example.com", "Sam"));
 
-        var started = await system.Send<RegistrationStarted>(new StartRegistration("SAM@example.com", "Another Sam"));
+        var started = await system.Send<Result<Account>>(new StartRegistration("SAM@example.com", "Another Sam"));
 
-        await Assert.That(started.Outcome).IsEqualTo(RegistrationOutcome.EmailTaken);
+        await Assert.That(started.HasError<EmailTaken>()).IsTrue();
     }
 
     [Test]
@@ -73,10 +75,10 @@ public class RegisteringAnAccount
         await using var system = await StartAsync();
         var id = Guid.NewGuid();
 
-        var outcome = await system.Send<RegistrationOutcome>(new CreateAccount(id, " Sam@Example.com", " Sam "));
+        var created = await system.Send<Result>(new CreateAccount(id, " Sam@Example.com", " Sam "));
 
-        await Assert.That(outcome).IsEqualTo(RegistrationOutcome.Accepted);
-        await Assert.That(system.Fake<InMemoryAccounts>().All).IsEquivalentTo([new AccountDetails(id, "sam@example.com", "Sam")]);
+        await Assert.That(created.IsSuccess).IsTrue();
+        await Assert.That(system.Fake<InMemoryAccountRepository>().All).IsEquivalentTo([new Account(id, "sam@example.com", "Sam")]);
     }
 
     [Test]
@@ -84,12 +86,12 @@ public class RegisteringAnAccount
     {
         await using var system = await StartAsync();
         var first = Guid.NewGuid();
-        await system.Send<RegistrationOutcome>(new CreateAccount(first, "sam@example.com", "Sam"));
+        await system.Send<Result>(new CreateAccount(first, "sam@example.com", "Sam"));
 
-        var outcome = await system.Send<RegistrationOutcome>(new CreateAccount(Guid.NewGuid(), "Sam@example.com", "Other"));
+        var created = await system.Send<Result>(new CreateAccount(Guid.NewGuid(), "Sam@example.com", "Other"));
 
-        await Assert.That(outcome).IsEqualTo(RegistrationOutcome.EmailTaken);
-        await Assert.That(system.Fake<InMemoryAccounts>().All.Select(a => a.Id)).IsEquivalentTo([first]);
+        await Assert.That(created.HasError<EmailTaken>()).IsTrue();
+        await Assert.That(system.Fake<InMemoryAccountRepository>().All.Select(a => a.Id)).IsEquivalentTo([first]);
     }
 
     [Test]
@@ -97,30 +99,30 @@ public class RegisteringAnAccount
     {
         await using var system = await StartAsync();
 
-        var outcome = await system.Send<RegistrationOutcome>(new CreateAccount(Guid.NewGuid(), "sam@example.com", ""));
+        var created = await system.Send<Result>(new CreateAccount(Guid.NewGuid(), "sam@example.com", ""));
 
-        await Assert.That(outcome).IsEqualTo(RegistrationOutcome.DisplayNameMissing);
-        await Assert.That(system.Fake<InMemoryAccounts>().All).IsEmpty();
+        await Assert.That(created.HasError<DisplayNameMissing>()).IsTrue();
+        await Assert.That(system.Fake<InMemoryAccountRepository>().All).IsEmpty();
     }
 
     [Test]
-    public async Task Looking_up_an_account_returns_its_details_and_nothing_for_an_unknown_id()
+    public async Task Looking_up_an_account_returns_it_and_refuses_an_unknown_id()
     {
         await using var system = await StartAsync();
         var id = Guid.NewGuid();
-        await system.Send<RegistrationOutcome>(new CreateAccount(id, "sam@example.com", "Sam"));
+        await system.Send<Result>(new CreateAccount(id, "sam@example.com", "Sam"));
 
-        var found = await system.Send<AccountDetails?>(new GetAccount(id));
-        var missing = await system.Send<AccountDetails?>(new GetAccount(Guid.NewGuid()));
+        var found = await system.Send<Result<Account>>(new GetAccount(id));
+        var missing = await system.Send<Result<Account>>(new GetAccount(Guid.NewGuid()));
 
-        await Assert.That(found).IsEqualTo(new AccountDetails(id, "sam@example.com", "Sam"));
-        await Assert.That(missing).IsNull();
+        await Assert.That(found.Value).IsEqualTo(new Account(id, "sam@example.com", "Sam"));
+        await Assert.That(missing.HasError<NoSuchAccount>()).IsTrue();
     }
 
     private static Task<SpecSystem> StartAsync() =>
         SpecSystem.StartAsync(services =>
         {
-            services.AddSingleton<InMemoryAccounts>();
-            services.AddSingleton<IAccounts>(sp => sp.GetRequiredService<InMemoryAccounts>());
+            services.AddSingleton<InMemoryAccountRepository>();
+            services.AddSingleton<IAccountRepository>(sp => sp.GetRequiredService<InMemoryAccountRepository>());
         });
 }

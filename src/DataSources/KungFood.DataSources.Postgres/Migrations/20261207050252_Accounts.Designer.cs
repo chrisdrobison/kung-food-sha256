@@ -30,7 +30,7 @@ partial class _20261207050252_Accounts
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-        modelBuilder.Entity("KungFood.Infrastructure.Accounts.Account", b =>
+        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.AccountUser", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -178,7 +178,7 @@ partial class _20261207050252_Accounts
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
             {
-                b.HasOne("KungFood.Infrastructure.Accounts.Account", null)
+                b.HasOne("KungFood.DataSources.Postgres.Accounts.AccountUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
@@ -187,7 +187,7 @@ partial class _20261207050252_Accounts
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserPasskey<System.Guid>", b =>
             {
-                b.HasOne("KungFood.Infrastructure.Accounts.Account", null)
+                b.HasOne("KungFood.DataSources.Postgres.Accounts.AccountUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)

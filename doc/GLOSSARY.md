@@ -10,6 +10,7 @@ The words this project uses, each with one meaning. Plans and code use these nam
 | Eater | Someone who eats but may not log in, such as a child. Has dietary flags and gives verdicts. Every member is also an eater. |
 | Household | The tenant. Owns recipes, pantry, plans and the shopping list, and every query and command is scoped to one. |
 | Member | A person with a login and a role in the household. May belong to several households. |
+| Refusal | One way a use case says no, for example an email already taken. It is an `Error` class in `KungFood.Application`, carried in a FluentResults `Result`, and the HTTP transport turns it into a problem details body whose `type` is listed in `doc/problems.md`. |
 | Role | A person's level of access, either in a household (member) or on a shared cookbook (Viewer, Commenter, Editor, Owner). |
 
 ## Recipes

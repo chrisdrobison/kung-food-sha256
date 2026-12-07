@@ -1,5 +1,4 @@
-using KungFood.Contracts;
-using KungFood.Infrastructure.Accounts;
+using KungFood.DataSources.Postgres.Accounts;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -28,7 +27,7 @@ internal static class AuthHosting
             options.ValidateOrigin = context => ValueTask.FromResult(!context.CrossOrigin && origins.Contains(context.Origin));
         });
 
-        new IdentityBuilder(typeof(Account), builder.Services).AddSignInManager();
+        new IdentityBuilder(typeof(AccountUser), builder.Services).AddSignInManager();
 
         builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         builder.Services.ConfigureApplicationCookie(options =>
@@ -51,11 +50,13 @@ internal static class AuthHosting
         });
 
         // Anything under /api needs a signed-in account unless its endpoint says AllowAnonymous.
+        // A request that matched no endpoint, or only the router's own 404 or 405 stub, has nothing to guard.
         builder.Services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder()
                 .RequireAssertion(context =>
                     context.User.Identity?.IsAuthenticated == true
-                    || context.Resource is HttpContext http && !http.Request.Path.StartsWithSegments(ApiPrefix))
+                    || context.Resource is HttpContext http
+                        && (!http.Request.Path.StartsWithSegments(ApiPrefix) || http.GetEndpoint() is not { Metadata.Count: > 0 }))
                 .Build());
 
         return builder;
@@ -72,8 +73,10 @@ internal static class AuthHosting
                 && !HttpMethods.IsHead(context.Request.Method)
                 && context.Request.Headers[RequestHeader] != RequestHeaderValue)
             {
-                context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                await context.Response.WriteAsJsonAsync(new ErrorResponse("missing_request_header"));
+                var problem = Problems.MissingRequestHeader.Refusing($"Send the {RequestHeader} header with {RequestHeaderValue} on every write.");
+                problem.Instance = context.Request.Path;
+                context.Response.StatusCode = problem.Status!.Value;
+                await context.Response.WriteAsJsonAsync(problem, options: null, contentType: Problems.ContentType);
                 return;
             }
 

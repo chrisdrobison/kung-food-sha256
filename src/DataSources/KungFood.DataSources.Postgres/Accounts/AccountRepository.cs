@@ -1,20 +1,22 @@
-using KungFood.Application.Accounts;
+using KungFood.Domain.Accounts;
+using KungFood.Repositories;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
-namespace KungFood.Infrastructure.Accounts;
+namespace KungFood.DataSources.Postgres.Accounts;
 
-public sealed class IdentityAccounts(UserManager<Account> users) : IAccounts
+internal sealed class AccountRepository(UserManager<AccountUser> users) : IAccountRepository
 {
-    public async Task<bool> EmailInUseAsync(string email) => await users.FindByEmailAsync(email) is not null;
+    public async Task<bool> EmailInUseAsync(string email, CancellationToken cancellationToken = default) =>
+        await users.FindByEmailAsync(email) is not null;
 
-    public async Task<bool> CreateAsync(AccountDetails account)
+    public async Task<bool> CreateAsync(Account account, CancellationToken cancellationToken = default)
     {
         IdentityResult result;
         try
         {
-            result = await users.CreateAsync(new Account
+            result = await users.CreateAsync(new AccountUser
             {
                 Id = account.Id,
                 UserName = account.Email,
@@ -36,9 +38,9 @@ public sealed class IdentityAccounts(UserManager<Account> users) : IAccounts
             "The account could not be created: " + string.Join("; ", result.Errors.Select(e => e.Code)));
     }
 
-    public async Task<AccountDetails?> FindAsync(Guid id)
+    public async Task<Account?> FindAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var account = await users.FindByIdAsync(id.ToString());
-        return account is null ? null : new AccountDetails(account.Id, account.Email!, account.DisplayName);
+        var user = await users.FindByIdAsync(id.ToString());
+        return user is null ? null : new Account(user.Id, user.Email!, user.DisplayName);
     }
 }

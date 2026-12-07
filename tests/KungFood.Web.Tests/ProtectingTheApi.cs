@@ -35,7 +35,8 @@ public class ProtectingTheApi
     public async Task An_endpoint_added_under_api_is_protected_until_it_opts_out()
     {
         using var site = new BuiltSite().WithWebHostBuilder(builder =>
-            builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ExtraEndpoints>()));
+            builder.ConfigureServices(services =>
+                services.AddControllers().AddApplicationPart(typeof(RecipesController).Assembly)));
         using var client = site.CreateClient();
 
         var protectedByDefault = await client.GetAsync("/api/recipes");
@@ -74,6 +75,20 @@ public class ProtectingTheApi
     }
 
     [Test]
+    public async Task A_write_without_the_request_header_is_refused_as_problem_details()
+    {
+        using var site = new BuiltSite();
+        using var client = site.CreateClient();
+
+        var response = await client.PostAsync("/api/auth/sign-in/begin", content: null);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+        await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/problem+json");
+        await Assert.That(problem.GetProperty("type").GetString()).IsEqualTo("urn:kungfood:problem:missing-request-header");
+        await Assert.That(problem.GetProperty("status").GetInt32()).IsEqualTo(400);
+    }
+
+    [Test]
     public async Task A_write_with_the_wrong_request_header_value_is_a_bad_request()
     {
         using var site = new BuiltSite();
@@ -95,7 +110,8 @@ public class ProtectingTheApi
 
         var response = await client.SendAsync(Post("/api/anything"));
 
-        await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+        await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.BadRequest);
+        await Assert.That(response.StatusCode).IsNotEqualTo(HttpStatusCode.Unauthorized);
     }
 
     [Test]

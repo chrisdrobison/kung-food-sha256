@@ -1,4 +1,4 @@
-using KungFood.Infrastructure.Accounts;
+using KungFood.DataSources.Postgres.Accounts;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace KungFood.DataSources.Postgres;
 
 public class KungFoodDbContext(DbContextOptions<KungFoodDbContext> options)
-    : IdentityUserContext<Account, Guid>(options)
+    : IdentityUserContext<AccountUser, Guid>(options)
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -21,7 +21,7 @@ public class KungFoodDbContext(DbContextOptions<KungFoodDbContext> options)
         modelBuilder.Ignore<IdentityUserLogin<Guid>>();
         modelBuilder.Ignore<IdentityUserToken<Guid>>();
 
-        modelBuilder.Entity<Account>(account =>
+        modelBuilder.Entity<AccountUser>(account =>
         {
             account.ToTable("Accounts");
             account.Property(a => a.DisplayName).HasMaxLength(100);

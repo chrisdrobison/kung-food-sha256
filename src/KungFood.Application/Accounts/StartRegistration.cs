@@ -1,3 +1,4 @@
 namespace KungFood.Application.Accounts;
 
-public record StartRegistration(string Email, string DisplayName);
+/// <summary>Checks a would-be account and names the one to create. Email and display name arrive as typed.</summary>
+public sealed record StartRegistration(string Email, string DisplayName);
