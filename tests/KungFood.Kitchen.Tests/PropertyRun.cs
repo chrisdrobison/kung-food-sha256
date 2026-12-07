@@ -29,5 +29,3 @@ internal static class PropertyRun
             seed: Seed,
             print: value => $"{value}");
 }
-
-internal sealed class PropertyViolationException(string message) : Exception(message);
