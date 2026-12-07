@@ -6,6 +6,7 @@
     <PackageReference Include="TUnit" />
     <PackageReference Include="Aspire.Hosting.Testing" />
     <PackageReference Include="Npgsql" />
+    <PackageReference Include="System.Formats.Cbor" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/KungFood.AppHost/KungFood.AppHost.csproj" />

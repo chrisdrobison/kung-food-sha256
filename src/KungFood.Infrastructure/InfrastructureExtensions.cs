@@ -1,3 +1,4 @@
+using KungFood.Infrastructure.Accounts;
 using KungFood.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,8 @@ public static class InfrastructureExtensions
         builder.AddNpgsqlDataSource(DatabaseName);
         builder.Services.AddDbContextWithWolverineIntegration<KungFoodDbContext>((services, options) =>
             options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
+
+        builder.Services.AddAccountStore();
 
         return builder;
     }

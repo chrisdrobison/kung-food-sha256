@@ -12,8 +12,8 @@ internal static class WebAppHosting
 
     public static WebApplication MapApi(this WebApplication app)
     {
-        app.MapGet("/api/ping", () => Results.Json(new { message = "pong" }));
-        app.Map("/api/{**path}", () => Results.NotFound());
+        app.MapGet("/api/ping", () => Results.Json(new { message = "pong" })).AllowAnonymous();
+        app.Map("/api/{**path}", () => Results.NotFound()).AllowAnonymous();
         return app;
     }
 

@@ -1,0 +1,92 @@
+using KungFood.Contracts;
+using KungFood.Infrastructure.Accounts;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+
+namespace KungFood.Web.Auth;
+
+internal static class AuthHosting
+{
+    public const string RequestHeader = "X-KF-Request";
+    public const string RequestHeaderValue = "1";
+    private const string ApiPrefix = "/api";
+
+    public static WebApplicationBuilder AddAuth(this WebApplicationBuilder builder)
+    {
+        var serverDomain = builder.Configuration["Passkeys:ServerDomain"]
+            ?? throw new InvalidOperationException("Configuration 'Passkeys:ServerDomain' is missing.");
+        var origins = builder.Configuration.GetSection("Passkeys:Origins").Get<string[]>() is { Length: > 0 } configured
+            ? new HashSet<string>(configured, StringComparer.OrdinalIgnoreCase)
+            : throw new InvalidOperationException("Configuration 'Passkeys:Origins' is missing.");
+
+        builder.Services.Configure<IdentityPasskeyOptions>(options =>
+        {
+            options.ServerDomain = serverDomain;
+            options.UserVerificationRequirement = "required";
+            options.ResidentKeyRequirement = "required";
+            options.ValidateOrigin = context => ValueTask.FromResult(!context.CrossOrigin && origins.Contains(context.Origin));
+        });
+
+        new IdentityBuilder(typeof(Account), builder.Services).AddSignInManager();
+
+        builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        builder.Services.ConfigureApplicationCookie(options =>
+        {
+            options.Cookie.Name = "kf.session";
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.SameSite = SameSiteMode.Lax;
+            options.ExpireTimeSpan = TimeSpan.FromDays(14);
+            options.SlidingExpiration = true;
+            options.Events.OnRedirectToLogin = context => Respond(context.Response, StatusCodes.Status401Unauthorized);
+            options.Events.OnRedirectToAccessDenied = context => Respond(context.Response, StatusCodes.Status403Forbidden);
+        });
+
+        builder.Services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, options =>
+        {
+            options.Cookie.HttpOnly = true;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+            options.Cookie.SameSite = SameSiteMode.Lax;
+        });
+
+        // Anything under /api needs a signed-in account unless its endpoint says AllowAnonymous.
+        builder.Services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder()
+                .RequireAssertion(context =>
+                    context.User.Identity?.IsAuthenticated == true
+                    || context.Resource is HttpContext http && !http.Request.Path.StartsWithSegments(ApiPrefix))
+                .Build());
+
+        return builder;
+    }
+
+    // Cookie-authenticated JSON endpoints are only called from our own page. A cross-site form or
+    // plain navigation cannot add a custom header, so requiring one on writes blocks forged requests.
+    public static WebApplication UseAuth(this WebApplication app)
+    {
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments(ApiPrefix)
+                && !HttpMethods.IsGet(context.Request.Method)
+                && !HttpMethods.IsHead(context.Request.Method)
+                && context.Request.Headers[RequestHeader] != RequestHeaderValue)
+            {
+                context.Response.StatusCode = StatusCodes.Status400BadRequest;
+                await context.Response.WriteAsJsonAsync(new ErrorResponse("missing_request_header"));
+                return;
+            }
+
+            await next();
+        });
+        app.UseAuthentication();
+        app.UseAuthorization();
+        return app;
+    }
+
+    private static Task Respond(HttpResponse response, int statusCode)
+    {
+        response.StatusCode = statusCode;
+        return Task.CompletedTask;
+    }
+}

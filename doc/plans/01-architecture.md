@@ -115,6 +115,19 @@ Test projects that exist so far: `KungFood.Architecture.Tests`, `KungFood.Integr
 
 A modular monolith, one deployable. Modules (Recipes, Import, Kitchen, Planning, Pantry, Shopping, Households, Integrations) are folders with enforced boundaries, not services.
 
+## Auth
+
+Built in issue 42: sign-in with a passkey and a cookie session for the single-page app. Google sign-in (43), households (44) and the OAuth server for MCP clients come later.
+
+1. **Accounts and passkeys.** ASP.NET Core Identity's built-in passkey (WebAuthn) support, with EF stores in `KungFood.Infrastructure`. An account has a unique email (stored lower case, not verified yet), a display name and passkeys. There are no passwords and no password endpoints. The tables are `Accounts`, `AccountClaims` and `AccountPasskeys` (Identity schema version 3). Roles, external logins and tokens are left out until a slice needs them.
+2. **Where the line sits.** Our rules (email is valid and unique, display name is required and at most 100 characters) are commands in `KungFood.Application/Accounts` behind the `IAccounts` port, with specs. The ceremony itself (creation and request options, attestation and assertion checks, the short-lived challenge cookie, signing in) is Identity's `SignInManager` and `UserManager`, called from thin handlers in `KungFood.Web/Auth`.
+3. **Endpoints**, all under `/api/auth/`: `register/begin`, `register/finish`, `sign-in/begin`, `sign-in/finish`, `sign-out` and `GET me`. Sign-in uses discoverable credentials, so the visitor types no email. Registration begins by sending an email and display name; the response is the WebAuthn creation options, and the finish call sends back the credential as the browser serialised it. A failed finish creates no account.
+4. **Session.** Identity's application cookie `kf.session`: HttpOnly, Secure, `SameSite=Lax` (Google sign-in needs Lax), sliding 14 day expiry. The challenge cookie for the two-step ceremonies has the same flags. Unauthenticated requests get 401 and forbidden ones 403, never a redirect.
+5. **Protected by default.** The authorization fallback policy requires a signed-in account for every endpoint under `/api` that does not carry `AllowAnonymous`. Only the four begin and finish endpoints, `/api/ping` and the unknown-path 404 opt out. A new endpoint is protected until it says otherwise.
+6. **CSRF.** The session cookie is sent automatically, so every request under `/api` other than GET and HEAD must carry the header `X-KF-Request: 1`, or it is refused with 400. One middleware enforces it. A cross-site form or navigation cannot add a custom header, and a cross-origin fetch that adds one needs a CORS preflight the API never grants. The web app's API client sets the header on every call.
+7. **Relying party.** `Passkeys:ServerDomain` (the relying party id) and `Passkeys:Origins` (the exact origins that may create or use passkeys) come from configuration, and the host will not start without them. The AppHost supplies `localhost` and the Vite dev server's origin, because the browser reaches the API through that server. Production sets its own values.
+8. **Tests.** The integration tests drive the real endpoints through the Vite proxy with a software authenticator (an ES256 key, "none" attestation, signed assertions) kept in the test project. It does not model attestation formats, other algorithms, extensions or real sign counters.
+
 ## Frontend
 
 Decided 2026-12-06: Vue. See [ADR 0003](../decisions/0003-vue-frontend.md) and the [spike results](../research/09-frontend-spike-results.md).
