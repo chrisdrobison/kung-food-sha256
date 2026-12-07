@@ -1,0 +1,19 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Npgsql;
+using Wolverine.EntityFrameworkCore;
+
+namespace KungFood.DataSources.Postgres;
+
+public static class PostgresServices
+{
+    public const string DatabaseName = "kungfood";
+
+    public static void AddKungFoodPostgres(this IHostApplicationBuilder builder)
+    {
+        builder.AddNpgsqlDataSource(DatabaseName);
+        builder.Services.AddDbContextWithWolverineIntegration<KungFoodDbContext>((services, options) =>
+            options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
+    }
+}
