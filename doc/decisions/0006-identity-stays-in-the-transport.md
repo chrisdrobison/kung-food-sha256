@@ -12,7 +12,7 @@ Passkey sign-in (issue 42) first used Identity's EF Core stores. That put `Accou
 2. Identity's user type is `SessionAccount`, owned by the transport and never stored. It is not the Domain `Account`, so Domain is not bent to Identity's expectations.
 3. `AccountStore` implements `IUserStore<SessionAccount>` and `IUserPasskeyStore<SessionAccount>`. Each member sends an Application message over `IMessageBus` and maps the Domain `Account` and `Passkey` to and from `SessionAccount` and `UserPasskeyInfo`. Members Identity does not call on the passkey path throw `NotSupportedException`.
 4. `RegisterAccount` stores an account and its first passkey in one repository call and one transaction. The controller no longer creates an account and then compensates when saving the passkey fails.
-5. The Postgres data source has plain EF entities (`AccountRow`, `PasskeyRow`, tables `Accounts` and `AccountPasskeys`) and an `internal sealed AccountRepository` that maps them to Domain records. It has no Identity package.
+5. The Postgres data source has plain EF entities (`Account`, `Passkey`, tables `Accounts` and `AccountPasskeys`) and an `internal sealed AccountRepository` that maps them to Domain records. It has no Identity package.
 6. Architecture tests enforce it: only `Program.cs` in `KungFood.Web` names `KungFood.DataSources`, `KungFood.Web` does not reference `KungFood.Repositories`, no other project resolves a package with `Identity` in its name, and no source outside `KungFood.Web` uses `Microsoft.AspNetCore.Identity`.
 
 ## Consequences

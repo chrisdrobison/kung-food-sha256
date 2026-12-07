@@ -29,7 +29,7 @@ partial class _20261207131124_Accounts
         NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.AccountRow", b =>
+        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.Account", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -54,7 +54,7 @@ partial class _20261207131124_Accounts
                 b.ToTable("Accounts");
             });
 
-        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.PasskeyRow", b =>
+        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.Passkey", b =>
             {
                 b.Property<byte[]>("CredentialId")
                     .HasColumnType("bytea");
@@ -107,16 +107,16 @@ partial class _20261207131124_Accounts
                 b.ToTable("AccountPasskeys");
             });
 
-        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.PasskeyRow", b =>
+        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.Passkey", b =>
             {
-                b.HasOne("KungFood.DataSources.Postgres.Accounts.AccountRow", null)
+                b.HasOne("KungFood.DataSources.Postgres.Accounts.Account", null)
                     .WithMany("Passkeys")
                     .HasForeignKey("AccountId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.AccountRow", b =>
+        modelBuilder.Entity("KungFood.DataSources.Postgres.Accounts.Account", b =>
             {
                 b.Navigation("Passkeys");
             });

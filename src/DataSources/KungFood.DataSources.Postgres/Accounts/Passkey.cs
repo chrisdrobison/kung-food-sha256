@@ -1,6 +1,6 @@
 namespace KungFood.DataSources.Postgres.Accounts;
 
-public sealed class PasskeyRow
+public sealed class Passkey
 {
     public byte[] CredentialId { get; set; } = [];
 

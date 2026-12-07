@@ -1,6 +1,6 @@
 namespace KungFood.DataSources.Postgres.Accounts;
 
-public sealed class AccountRow
+public sealed class Account
 {
     public Guid Id { get; set; }
 
@@ -8,5 +8,5 @@ public sealed class AccountRow
 
     public string DisplayName { get; set; } = "";
 
-    public List<PasskeyRow> Passkeys { get; set; } = [];
+    public List<Passkey> Passkeys { get; set; } = [];
 }

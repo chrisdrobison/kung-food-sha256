@@ -5,9 +5,9 @@ namespace KungFood.DataSources.Postgres;
 
 public class KungFoodDbContext(DbContextOptions<KungFoodDbContext> options) : DbContext(options)
 {
-    public DbSet<AccountRow> Accounts => Set<AccountRow>();
+    public DbSet<Account> Accounts => Set<Account>();
 
-    public DbSet<PasskeyRow> Passkeys => Set<PasskeyRow>();
+    public DbSet<Passkey> Passkeys => Set<Passkey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -17,7 +17,7 @@ public class KungFoodDbContext(DbContextOptions<KungFoodDbContext> options) : Db
             .HasPostgresExtension("citext")
             .HasPostgresExtension("vector");
 
-        modelBuilder.Entity<AccountRow>(account =>
+        modelBuilder.Entity<Account>(account =>
         {
             account.ToTable("Accounts");
             account.HasKey(a => a.Id);
@@ -27,7 +27,7 @@ public class KungFoodDbContext(DbContextOptions<KungFoodDbContext> options) : Db
             account.HasMany(a => a.Passkeys).WithOne().HasForeignKey(p => p.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<PasskeyRow>(passkey =>
+        modelBuilder.Entity<Passkey>(passkey =>
         {
             passkey.ToTable("AccountPasskeys");
             passkey.HasKey(p => p.CredentialId);

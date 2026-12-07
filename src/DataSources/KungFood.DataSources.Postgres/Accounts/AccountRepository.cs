@@ -1,4 +1,3 @@
-using KungFood.Domain.Accounts;
 using KungFood.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -10,9 +9,9 @@ internal sealed class AccountRepository(KungFoodDbContext db) : IAccountReposito
     public Task<bool> EmailInUseAsync(string email, CancellationToken cancellationToken = default) =>
         db.Accounts.AnyAsync(a => a.Email == email, cancellationToken);
 
-    public async Task<bool> RegisterAsync(Account account, Passkey passkey, CancellationToken cancellationToken = default)
+    public async Task<bool> RegisterAsync(Domain.Accounts.Account account, Domain.Accounts.Passkey passkey, CancellationToken cancellationToken = default)
     {
-        var row = new AccountRow { Id = account.Id, Email = account.Email, DisplayName = account.DisplayName };
+        var row = new Account { Id = account.Id, Email = account.Email, DisplayName = account.DisplayName };
         row.Passkeys.Add(passkey.ToRow(account.Id));
         db.Accounts.Add(row);
 
@@ -31,25 +30,25 @@ internal sealed class AccountRepository(KungFoodDbContext db) : IAccountReposito
         }
     }
 
-    public async Task<Account?> FindAsync(Guid id, CancellationToken cancellationToken = default) =>
+    public async Task<Domain.Accounts.Account?> FindAsync(Guid id, CancellationToken cancellationToken = default) =>
         (await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, cancellationToken))?.ToDomain();
 
-    public async Task<Account?> FindByPasskeyAsync(byte[] credentialId, CancellationToken cancellationToken = default) =>
+    public async Task<Domain.Accounts.Account?> FindByPasskeyAsync(byte[] credentialId, CancellationToken cancellationToken = default) =>
         (await db.Accounts.AsNoTracking()
             .FirstOrDefaultAsync(a => a.Passkeys.Any(p => p.CredentialId == credentialId), cancellationToken))?.ToDomain();
 
-    public async Task<IReadOnlyList<Passkey>> PasskeysAsync(Guid accountId, CancellationToken cancellationToken = default) =>
+    public async Task<IReadOnlyList<Domain.Accounts.Passkey>> PasskeysAsync(Guid accountId, CancellationToken cancellationToken = default) =>
         [.. (await db.Passkeys.AsNoTracking()
                 .Where(p => p.AccountId == accountId)
                 .OrderBy(p => p.CreatedAt)
                 .ToListAsync(cancellationToken))
             .Select(p => p.ToDomain())];
 
-    public async Task<Passkey?> FindPasskeyAsync(Guid accountId, byte[] credentialId, CancellationToken cancellationToken = default) =>
+    public async Task<Domain.Accounts.Passkey?> FindPasskeyAsync(Guid accountId, byte[] credentialId, CancellationToken cancellationToken = default) =>
         (await db.Passkeys.AsNoTracking()
             .FirstOrDefaultAsync(p => p.AccountId == accountId && p.CredentialId == credentialId, cancellationToken))?.ToDomain();
 
-    public async Task<bool> RecordPasskeyUseAsync(Guid accountId, Passkey passkey, CancellationToken cancellationToken = default)
+    public async Task<bool> RecordPasskeyUseAsync(Guid accountId, Domain.Accounts.Passkey passkey, CancellationToken cancellationToken = default)
     {
         var row = await db.Passkeys.FirstOrDefaultAsync(
             p => p.AccountId == accountId && p.CredentialId == passkey.CredentialId, cancellationToken);

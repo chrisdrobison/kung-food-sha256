@@ -1,12 +1,10 @@
-using KungFood.Domain.Accounts;
-
 namespace KungFood.DataSources.Postgres.Accounts;
 
 internal static class AccountMapping
 {
-    public static Account ToDomain(this AccountRow row) => new(row.Id, row.Email, row.DisplayName);
+    public static Domain.Accounts.Account ToDomain(this Account row) => new(row.Id, row.Email, row.DisplayName);
 
-    public static Passkey ToDomain(this PasskeyRow row) => new(
+    public static Domain.Accounts.Passkey ToDomain(this Passkey row) => new(
         row.CredentialId,
         row.PublicKey,
         checked((uint)row.SignCount),
@@ -20,7 +18,7 @@ internal static class AccountMapping
         row.Aaguid,
         row.Name);
 
-    public static PasskeyRow ToRow(this Passkey passkey, Guid accountId) => new()
+    public static Passkey ToRow(this Domain.Accounts.Passkey passkey, Guid accountId) => new()
     {
         CredentialId = passkey.CredentialId,
         AccountId = accountId,
