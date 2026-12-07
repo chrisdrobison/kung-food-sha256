@@ -62,7 +62,7 @@ public class RegisteringAnAccount
     public async Task Starting_a_registration_with_an_email_already_in_use_is_refused_whatever_its_case()
     {
         await using var system = await StartAsync();
-        await system.Send<Result>(new CreateAccount(Guid.NewGuid(), "sam@example.com", "Sam"));
+        await system.Send<Result>(Register(Guid.NewGuid(), "sam@example.com", "Sam"));
 
         var started = await system.Send<Result<Account>>(new StartRegistration("SAM@example.com", "Another Sam"));
 
@@ -70,39 +70,42 @@ public class RegisteringAnAccount
     }
 
     [Test]
-    public async Task Creating_an_account_stores_it_with_the_cleaned_up_email_and_name()
+    public async Task Registering_an_account_stores_it_with_the_cleaned_up_email_and_name()
     {
         await using var system = await StartAsync();
         var id = Guid.NewGuid();
 
-        var created = await system.Send<Result>(new CreateAccount(id, " Sam@Example.com", " Sam "));
+        var created = await system.Send<Result>(Register(id, " Sam@Example.com", " Sam "));
 
         await Assert.That(created.IsSuccess).IsTrue();
         await Assert.That(system.Fake<InMemoryAccountRepository>().All).IsEquivalentTo([new Account(id, "sam@example.com", "Sam")]);
+        await Assert.That(system.Fake<InMemoryAccountRepository>().AllPasskeys.Select(p => p.AccountId)).IsEquivalentTo([id]);
     }
 
     [Test]
-    public async Task Creating_a_second_account_with_the_same_email_is_refused_and_keeps_the_first()
+    public async Task Registering_a_second_account_with_the_same_email_is_refused_and_keeps_the_first()
     {
         await using var system = await StartAsync();
         var first = Guid.NewGuid();
-        await system.Send<Result>(new CreateAccount(first, "sam@example.com", "Sam"));
+        await system.Send<Result>(Register(first, "sam@example.com", "Sam"));
 
-        var created = await system.Send<Result>(new CreateAccount(Guid.NewGuid(), "Sam@example.com", "Other"));
+        var created = await system.Send<Result>(Register(Guid.NewGuid(), "Sam@example.com", "Other"));
 
         await Assert.That(created.HasError<EmailTaken>()).IsTrue();
         await Assert.That(system.Fake<InMemoryAccountRepository>().All.Select(a => a.Id)).IsEquivalentTo([first]);
+        await Assert.That(system.Fake<InMemoryAccountRepository>().AllPasskeys.Select(p => p.AccountId)).IsEquivalentTo([first]);
     }
 
     [Test]
-    public async Task Creating_an_account_with_a_blank_display_name_is_refused()
+    public async Task Registering_an_account_with_a_blank_display_name_is_refused()
     {
         await using var system = await StartAsync();
 
-        var created = await system.Send<Result>(new CreateAccount(Guid.NewGuid(), "sam@example.com", ""));
+        var created = await system.Send<Result>(Register(Guid.NewGuid(), "sam@example.com", ""));
 
         await Assert.That(created.HasError<DisplayNameMissing>()).IsTrue();
         await Assert.That(system.Fake<InMemoryAccountRepository>().All).IsEmpty();
+        await Assert.That(system.Fake<InMemoryAccountRepository>().AllPasskeys).IsEmpty();
     }
 
     [Test]
@@ -110,7 +113,7 @@ public class RegisteringAnAccount
     {
         await using var system = await StartAsync();
         var id = Guid.NewGuid();
-        await system.Send<Result>(new CreateAccount(id, "sam@example.com", "Sam"));
+        await system.Send<Result>(Register(id, "sam@example.com", "Sam"));
 
         var found = await system.Send<Result<Account>>(new GetAccount(id));
         var missing = await system.Send<Result<Account>>(new GetAccount(Guid.NewGuid()));
@@ -118,6 +121,9 @@ public class RegisteringAnAccount
         await Assert.That(found.Value).IsEqualTo(new Account(id, "sam@example.com", "Sam"));
         await Assert.That(missing.HasError<NoSuchAccount>()).IsTrue();
     }
+
+    private static RegisterAccount Register(Guid id, string email, string displayName) =>
+        new(id, email, displayName, SamplePasskey.With([1, 2, 3]));
 
     private static Task<SpecSystem> StartAsync() =>
         SpecSystem.StartAsync(services =>

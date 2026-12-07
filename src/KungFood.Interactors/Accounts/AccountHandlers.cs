@@ -25,7 +25,7 @@ public static class AccountHandlers
     }
 
     public static async Task<Result> Handle(
-        CreateAccount command, IAccountRepository accounts, CancellationToken cancellationToken)
+        RegisterAccount command, IAccountRepository accounts, CancellationToken cancellationToken)
     {
         var email = AccountRules.CleanEmail(command.Email);
         var displayName = AccountRules.CleanDisplayName(command.DisplayName);
@@ -33,7 +33,7 @@ public static class AccountHandlers
         if (Refusal(email, displayName) is { } refusal)
             return Result.Fail(refusal);
 
-        return await accounts.CreateAsync(new Account(command.Id, email, displayName), cancellationToken)
+        return await accounts.RegisterAsync(new Account(command.Id, email, displayName), command.Passkey, cancellationToken)
             ? Result.Ok()
             : Result.Fail(new EmailTaken());
     }
@@ -43,6 +43,34 @@ public static class AccountHandlers
         await accounts.FindAsync(query.Id, cancellationToken) is { } account
             ? Result.Ok(account)
             : Result.Fail<Account>(new NoSuchAccount());
+
+    public static async Task<Result<Account>> Handle(
+        FindAccountByPasskey query, IAccountRepository accounts, CancellationToken cancellationToken) =>
+        await accounts.FindByPasskeyAsync(query.CredentialId, cancellationToken) is { } account
+            ? Result.Ok(account)
+            : Result.Fail<Account>(new NoSuchAccount());
+
+    public static async Task<Result<IReadOnlyList<Passkey>>> Handle(
+        ListPasskeys query, IAccountRepository accounts, CancellationToken cancellationToken) =>
+        Result.Ok(await accounts.PasskeysAsync(query.AccountId, cancellationToken));
+
+    public static async Task<Result<Passkey>> Handle(
+        GetPasskey query, IAccountRepository accounts, CancellationToken cancellationToken) =>
+        await accounts.FindPasskeyAsync(query.AccountId, query.CredentialId, cancellationToken) is { } passkey
+            ? Result.Ok(passkey)
+            : Result.Fail<Passkey>(new NoSuchPasskey());
+
+    public static async Task<Result> Handle(
+        RecordPasskeyUse command, IAccountRepository accounts, CancellationToken cancellationToken) =>
+        await accounts.RecordPasskeyUseAsync(command.AccountId, command.Passkey, cancellationToken)
+            ? Result.Ok()
+            : Result.Fail(new NoSuchPasskey());
+
+    public static async Task<Result> Handle(
+        RemovePasskey command, IAccountRepository accounts, CancellationToken cancellationToken) =>
+        await accounts.RemovePasskeyAsync(command.AccountId, command.CredentialId, cancellationToken)
+            ? Result.Ok()
+            : Result.Fail(new NoSuchPasskey());
 
     private static Error? Refusal(string email, string displayName)
     {

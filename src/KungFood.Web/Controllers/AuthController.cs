@@ -3,7 +3,7 @@ using System.Text.Json;
 using FluentResults;
 using KungFood.Application.Accounts;
 using KungFood.Contracts;
-using KungFood.DataSources.Postgres.Accounts;
+using KungFood.Web.Auth;
 using KungFood.Domain.Accounts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -15,8 +15,7 @@ namespace KungFood.Web.Controllers;
 /// <summary>Registers an account with a passkey, signs it in and out, and says who is signed in.</summary>
 [ApiController]
 [Route("/api/auth")]
-public sealed class AuthController(
-    IMessageBus bus, SignInManager<AccountUser> signIn, UserManager<AccountUser> users) : ControllerBase
+public sealed class AuthController(IMessageBus bus, SignInManager<SessionAccount> signIn) : ControllerBase
 {
     private const string Json = "application/json";
 
@@ -65,21 +64,18 @@ public sealed class AuthController(
         if (attestation is not { Succeeded: true } || !Guid.TryParse(attestation.UserEntity.Id, out var id))
             return PasskeyRejected();
 
-        var created = await bus.InvokeAsync<Result>(
-            new CreateAccount(id, attestation.UserEntity.Name, attestation.UserEntity.DisplayName), cancellationToken);
+        var registered = await bus.InvokeAsync<Result>(
+            new RegisterAccount(id, attestation.UserEntity.Name, attestation.UserEntity.DisplayName, attestation.Passkey.ToDomain()),
+            cancellationToken);
+        if (registered.IsFailed)
+            return Refused(registered);
+
+        var created = await bus.InvokeAsync<Result<Account>>(new GetAccount(id), cancellationToken);
         if (created.IsFailed)
             return Refused(created);
 
-        var user = await users.FindByIdAsync(id.ToString())
-            ?? throw new InvalidOperationException("The account that was just created cannot be found.");
-        if (!(await users.AddOrUpdatePasskeyAsync(user, attestation.Passkey)).Succeeded)
-        {
-            await users.DeleteAsync(user);
-            return PasskeyRejected();
-        }
-
-        await signIn.SignInAsync(user, isPersistent: true);
-        return Ok(Summarise(user));
+        await signIn.SignInAsync(created.Value.ToSession(), isPersistent: true);
+        return Ok(Summarise(created.Value));
     }
 
     /// <summary>Returns the WebAuthn options for signing in with any passkey on this site.</summary>
@@ -102,14 +98,15 @@ public sealed class AuthController(
     [ProducesResponseType<AccountSummary>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest, Problems.ContentType)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized, Problems.ContentType)]
-    public async Task<ActionResult<AccountSummary>> FinishSignIn()
+    public async Task<ActionResult<AccountSummary>> FinishSignIn(CancellationToken cancellationToken)
     {
         var credential = await ReadBody();
         var result = await Ceremony(() => signIn.PasskeySignInAsync(credential));
-        if (result is not { Succeeded: true } || await users.GetUserAsync(User) is not { } user)
+        if (result is not { Succeeded: true } || !Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
             return Refuse(Problems.SignInFailed, "That passkey did not sign you in.");
 
-        return Ok(Summarise(user));
+        var read = await bus.InvokeAsync<Result<Account>>(new GetAccount(id), cancellationToken);
+        return read.IsSuccess ? Ok(Summarise(read.Value)) : Refuse(Problems.SignInFailed, "That passkey did not sign you in.");
     }
 
     /// <summary>Ends the session.</summary>
@@ -143,9 +140,6 @@ public sealed class AuthController(
 
     private static AccountSummary Summarise(Account account) =>
         new(account.Id, account.Email, account.DisplayName);
-
-    private static AccountSummary Summarise(AccountUser user) =>
-        new(user.Id, user.Email!, user.DisplayName);
 
     // Identity throws when the ceremony's state cookie is absent; to the caller that is a refused credential.
     private static async Task<T?> Ceremony<T>(Func<Task<T>> perform) where T : class

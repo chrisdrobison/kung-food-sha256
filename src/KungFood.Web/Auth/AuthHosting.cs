@@ -1,7 +1,7 @@
-using KungFood.DataSources.Postgres.Accounts;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace KungFood.Web.Auth;
 
@@ -27,7 +27,9 @@ internal static class AuthHosting
             options.ValidateOrigin = context => ValueTask.FromResult(!context.CrossOrigin && origins.Contains(context.Origin));
         });
 
-        new IdentityBuilder(typeof(AccountUser), builder.Services).AddSignInManager();
+        builder.Services.AddIdentityCore<SessionAccount>().AddUserStore<AccountStore>().AddSignInManager();
+        // Our own rules for an account's details are the handlers', and Identity must not look names up in the store.
+        builder.Services.RemoveAll<IUserValidator<SessionAccount>>();
 
         builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         builder.Services.ConfigureApplicationCookie(options =>

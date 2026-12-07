@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Aspire.Hosting.Testing;
+using Npgsql;
 
 namespace KungFood.Integration.Tests.Passkeys;
 
@@ -279,6 +280,60 @@ public class SigningInWithAPasskey
         var replay = await attacker.Post("/api/auth/sign-in/finish", assertion);
 
         await Assert.That(replay.StatusCode).IsEqualTo(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task Each_sign_in_advances_the_sign_count_stored_for_the_passkey()
+    {
+        var passkey = new SoftwareAuthenticator();
+        using var first = NewBrowser();
+        await Register(first, passkey, NewEmail(), "Sam");
+        var afterRegistering = await StoredSignCount(passkey);
+
+        using var second = NewBrowser();
+        await SignIn(second, passkey);
+        var afterFirstSignIn = await StoredSignCount(passkey);
+        using var third = NewBrowser();
+        await SignIn(third, passkey);
+        var afterSecondSignIn = await StoredSignCount(passkey);
+
+        await Assert.That(afterFirstSignIn).IsGreaterThan(afterRegistering);
+        await Assert.That(afterSecondSignIn).IsGreaterThan(afterFirstSignIn);
+    }
+
+    [Test]
+    public async Task A_registration_refused_because_the_email_was_taken_leaves_no_account_or_passkey_behind()
+    {
+        var email = NewEmail();
+        using var first = NewBrowser();
+        using var second = NewBrowser();
+        var firstPasskey = new SoftwareAuthenticator();
+        var secondPasskey = new SoftwareAuthenticator();
+        var firstOptions = await BeginRegistration(first, email, "First");
+        var secondOptions = await BeginRegistration(second, email, "Second");
+        await first.Post("/api/auth/register/finish", firstPasskey.Register(firstOptions, first.Origin));
+
+        var secondFinish = await second.Post("/api/auth/register/finish", secondPasskey.Register(secondOptions, second.Origin));
+
+        await Assert.That(secondFinish.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+        await Assert.That(await Count("SELECT count(*) FROM \"Accounts\" WHERE \"Email\" = @email", ("email", email))).IsEqualTo(1);
+        await Assert.That(await Count("SELECT count(*) FROM \"AccountPasskeys\" WHERE \"CredentialId\" = @id", ("id", CredentialBytes(secondPasskey)))).IsEqualTo(0);
+        await Assert.That(await Count("SELECT count(*) FROM \"AccountPasskeys\" WHERE \"CredentialId\" = @id", ("id", CredentialBytes(firstPasskey)))).IsEqualTo(1);
+    }
+
+    private static byte[] CredentialBytes(SoftwareAuthenticator passkey) => SoftwareAuthenticator.FromBase64Url(passkey.CredentialId);
+
+    private async Task<long> StoredSignCount(SoftwareAuthenticator passkey) =>
+        await Count("SELECT \"SignCount\" FROM \"AccountPasskeys\" WHERE \"CredentialId\" = @id", ("id", CredentialBytes(passkey)));
+
+    private async Task<long> Count(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(await System.App.GetConnectionStringAsync("kungfood"));
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value);
+        return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
     private Browser NewBrowser() => new(System.App.GetEndpoint("web", "http"));

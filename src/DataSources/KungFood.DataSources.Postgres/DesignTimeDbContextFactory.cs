@@ -1,8 +1,5 @@
-using KungFood.DataSources.Postgres.Accounts;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace KungFood.DataSources.Postgres;
 
@@ -11,12 +8,8 @@ internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<K
 {
     public KungFoodDbContext CreateDbContext(string[] args)
     {
-        var services = new ServiceCollection();
-        services.AddOptions<IdentityOptions>().Configure(AccountIdentity.Configure);
-
         var options = new DbContextOptionsBuilder<KungFoodDbContext>()
             .UseNpgsql("Host=localhost;Database=kungfood")
-            .UseApplicationServiceProvider(services.BuildServiceProvider())
             .Options;
 
         return new KungFoodDbContext(options);

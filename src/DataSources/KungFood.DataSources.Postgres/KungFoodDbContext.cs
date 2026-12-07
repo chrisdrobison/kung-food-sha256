@@ -1,33 +1,38 @@
 using KungFood.DataSources.Postgres.Accounts;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace KungFood.DataSources.Postgres;
 
-public class KungFoodDbContext(DbContextOptions<KungFoodDbContext> options)
-    : IdentityUserContext<AccountUser, Guid>(options)
+public class KungFoodDbContext(DbContextOptions<KungFoodDbContext> options) : DbContext(options)
 {
+    public DbSet<AccountRow> Accounts => Set<AccountRow>();
+
+    public DbSet<PasskeyRow> Passkeys => Set<PasskeyRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        base.OnModelCreating(modelBuilder);
-
         modelBuilder
             .HasPostgresExtension("pg_trgm")
             .HasPostgresExtension("unaccent")
             .HasPostgresExtension("citext")
             .HasPostgresExtension("vector");
 
-        modelBuilder.Ignore<IdentityUserLogin<Guid>>();
-        modelBuilder.Ignore<IdentityUserToken<Guid>>();
-
-        modelBuilder.Entity<AccountUser>(account =>
+        modelBuilder.Entity<AccountRow>(account =>
         {
             account.ToTable("Accounts");
+            account.HasKey(a => a.Id);
+            account.Property(a => a.Email).HasColumnType("citext").HasMaxLength(254);
             account.Property(a => a.DisplayName).HasMaxLength(100);
-            account.HasIndex(a => a.NormalizedEmail).HasDatabaseName("EmailIndex").IsUnique();
+            account.HasIndex(a => a.Email).HasDatabaseName(AccountEntityNames.EmailIndex).IsUnique();
+            account.HasMany(a => a.Passkeys).WithOne().HasForeignKey(p => p.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
-        modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("AccountClaims");
-        modelBuilder.Entity<IdentityUserPasskey<Guid>>().ToTable("AccountPasskeys");
+
+        modelBuilder.Entity<PasskeyRow>(passkey =>
+        {
+            passkey.ToTable("AccountPasskeys");
+            passkey.HasKey(p => p.CredentialId);
+            passkey.HasIndex(p => p.AccountId);
+            passkey.Property(p => p.Name).HasMaxLength(200);
+        });
     }
 }

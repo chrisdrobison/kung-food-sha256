@@ -1,46 +1,70 @@
 using KungFood.Domain.Accounts;
 using KungFood.Repositories;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace KungFood.DataSources.Postgres.Accounts;
 
-internal sealed class AccountRepository(UserManager<AccountUser> users) : IAccountRepository
+internal sealed class AccountRepository(KungFoodDbContext db) : IAccountRepository
 {
-    public async Task<bool> EmailInUseAsync(string email, CancellationToken cancellationToken = default) =>
-        await users.FindByEmailAsync(email) is not null;
+    public Task<bool> EmailInUseAsync(string email, CancellationToken cancellationToken = default) =>
+        db.Accounts.AnyAsync(a => a.Email == email, cancellationToken);
 
-    public async Task<bool> CreateAsync(Account account, CancellationToken cancellationToken = default)
+    public async Task<bool> RegisterAsync(Account account, Passkey passkey, CancellationToken cancellationToken = default)
     {
-        IdentityResult result;
+        var row = new AccountRow { Id = account.Id, Email = account.Email, DisplayName = account.DisplayName };
+        row.Passkeys.Add(passkey.ToRow(account.Id));
+        db.Accounts.Add(row);
+
         try
         {
-            result = await users.CreateAsync(new AccountUser
-            {
-                Id = account.Id,
-                UserName = account.Email,
-                Email = account.Email,
-                DisplayName = account.DisplayName,
-            });
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
         }
-        catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException e) when (e.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: AccountEntityNames.EmailIndex,
+        })
         {
             return false;
         }
+    }
 
-        if (result.Succeeded)
-            return true;
-        if (result.Errors.Any(e => e.Code is nameof(IdentityErrorDescriber.DuplicateEmail) or nameof(IdentityErrorDescriber.DuplicateUserName)))
+    public async Task<Account?> FindAsync(Guid id, CancellationToken cancellationToken = default) =>
+        (await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, cancellationToken))?.ToDomain();
+
+    public async Task<Account?> FindByPasskeyAsync(byte[] credentialId, CancellationToken cancellationToken = default) =>
+        (await db.Accounts.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Passkeys.Any(p => p.CredentialId == credentialId), cancellationToken))?.ToDomain();
+
+    public async Task<IReadOnlyList<Passkey>> PasskeysAsync(Guid accountId, CancellationToken cancellationToken = default) =>
+        [.. (await db.Passkeys.AsNoTracking()
+                .Where(p => p.AccountId == accountId)
+                .OrderBy(p => p.CreatedAt)
+                .ToListAsync(cancellationToken))
+            .Select(p => p.ToDomain())];
+
+    public async Task<Passkey?> FindPasskeyAsync(Guid accountId, byte[] credentialId, CancellationToken cancellationToken = default) =>
+        (await db.Passkeys.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.AccountId == accountId && p.CredentialId == credentialId, cancellationToken))?.ToDomain();
+
+    public async Task<bool> RecordPasskeyUseAsync(Guid accountId, Passkey passkey, CancellationToken cancellationToken = default)
+    {
+        var row = await db.Passkeys.FirstOrDefaultAsync(
+            p => p.AccountId == accountId && p.CredentialId == passkey.CredentialId, cancellationToken);
+        if (row is null)
             return false;
 
-        throw new InvalidOperationException(
-            "The account could not be created: " + string.Join("; ", result.Errors.Select(e => e.Code)));
+        row.SignCount = passkey.SignCount;
+        row.IsUserVerified = passkey.IsUserVerified;
+        row.IsBackedUp = passkey.IsBackedUp;
+        row.Name = passkey.Name;
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
-    public async Task<Account?> FindAsync(Guid id, CancellationToken cancellationToken = default)
-    {
-        var user = await users.FindByIdAsync(id.ToString());
-        return user is null ? null : new Account(user.Id, user.Email!, user.DisplayName);
-    }
+    public async Task<bool> RemovePasskeyAsync(Guid accountId, byte[] credentialId, CancellationToken cancellationToken = default) =>
+        await db.Passkeys.Where(p => p.AccountId == accountId && p.CredentialId == credentialId)
+            .ExecuteDeleteAsync(cancellationToken) > 0;
 }

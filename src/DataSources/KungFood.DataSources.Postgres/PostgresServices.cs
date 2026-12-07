@@ -18,7 +18,6 @@ public static class PostgresServices
         builder.Services.AddDbContextWithWolverineIntegration<KungFoodDbContext>((services, options) =>
             options.UseNpgsql(services.GetRequiredService<NpgsqlDataSource>()));
 
-        builder.Services.AddIdentityCore<AccountUser>(AccountIdentity.Configure).AddEntityFrameworkStores<KungFoodDbContext>();
         builder.Services.AddScoped<IAccountRepository, AccountRepository>();
     }
 }
